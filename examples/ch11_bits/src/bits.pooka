@@ -1,0 +1,67 @@
+//// Chapter 9: bit arrays and binaries.
+
+module bits
+
+import pooka/bit_array
+import pooka/list
+
+// 4.1 A slice keeps the whole binary it came from alive. (The VM copies
+// very small slices itself; a header of a few hundred bytes is not small.)
+header_wrong(packet: BitArray) -> BitArray {
+  let assert <<header:bytes-size(256), _:bytes>> = packet
+  header
+}
+
+// Also wrong: concat of one piece hands back that piece, slice and all.
+header_concat_wrong(packet: BitArray) -> BitArray {
+  let assert <<header:bytes-size(256), _:bytes>> = packet
+  bit_array.concat([header])
+}
+
+// Fixed: copy what you keep, with binary:copy.
+external Binaries from erlang "binary" {
+  copy(bytes: BitArray) -> BitArray
+}
+
+header(packet: BitArray) -> BitArray {
+  let assert <<header:bytes-size(256), _:bytes>> = packet
+  Binaries.copy(header)
+}
+
+small_id(packet: BitArray) -> BitArray {
+  let assert <<id:bytes-size(16), _:bytes>> = packet
+  id
+}
+
+// 4.2 A size without a unit counts bits.
+body_wrong(frame: BitArray) -> BitArray {
+  let assert <<length:16, body:bits-size(length), _:bits>> = frame
+  body
+}
+
+body(frame: BitArray) -> BitArray {
+  let assert <<length:16, body:bytes-size(length), _:bits>> = frame
+  body
+}
+
+// 4.3 Integers are unsigned and big-endian unless you say otherwise.
+temperature_wrong(reading: BitArray) -> Int {
+  let assert <<tenths:16>> = reading
+  tenths
+}
+
+temperature(reading: BitArray) -> Int {
+  let assert <<tenths:16-signed-little>> = reading
+  tenths
+}
+
+// 4.4 Building by putting each piece in front copies everything each time.
+join_wrong(pieces: List(BitArray)) -> BitArray {
+  list.fold(pieces, <<>>, fn(acc: BitArray, piece: BitArray) { <<piece:bits, acc:bits>> })
+}
+
+// Fixed: collect, then join once (or append at the end, which the VM
+// extends in place).
+join(pieces: List(BitArray)) -> BitArray {
+  bit_array.concat(list.reverse(pieces))
+}

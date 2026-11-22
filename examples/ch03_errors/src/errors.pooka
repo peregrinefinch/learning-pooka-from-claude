@@ -1,0 +1,97 @@
+//// Chapter 3: errors as values.
+
+module errors
+
+import pooka/int
+import pooka/list
+import pooka/result
+import pooka/string
+
+// A sink that fails after `limit` writes, like a client that went away.
+class Sink(limit: Int) {
+  write(written: Int) -> Result(Nil, String) {
+    match written < limit {
+      True -> Ok(Nil)
+      False -> Error("closed")
+    }
+  }
+}
+
+// 4.1 let _ = discards the error and the loop goes on working for nobody.
+send_all_wrong(sink: Sink, count: Int) -> Int {
+  loop_wrong(sink, 0, count)
+}
+
+loop_wrong(sink: Sink, written: Int, count: Int) -> Int {
+  match written == count {
+    True -> written
+    False -> {
+      let _ = sink.write(written)
+      loop_wrong(sink, written + 1, count)
+    }
+  }
+}
+
+// Fixed: ? stops at the first error and says so.
+send_all(sink: Sink, written: Int, count: Int) -> Result(Int, String) {
+  match written == count {
+    True -> Ok(written)
+    False -> {
+      let _ = sink.write(written)?
+      send_all(sink, written + 1, count)
+    }
+  }
+}
+
+// 4.2 ? keeps the error, not where it came from.
+parse_pair_wrong(text: String) -> Result(#(Int, Int), String) {
+  let #(a, b) = match string.split_once(text, ",") {
+    Some(pair) -> Ok(pair)
+    None -> Error("no comma")
+  }?
+  let x = (int.parse(a) |> result.map_error(fn(_) { "not a number" }))?
+  let y = (int.parse(b) |> result.map_error(fn(_) { "not a number" }))?
+  Ok(#(x, y))
+}
+
+parse_pair(text: String) -> Result(#(Int, Int), String) {
+  let #(a, b) = match string.split_once(text, ",") {
+    Some(pair) -> Ok(pair)
+    None -> Error("expected x,y but found " + text)
+  }?
+  let x = (int.parse(a) |> result.map_error(fn(_) { "x is not a number: " + a }))?
+  let y = (int.parse(b) |> result.map_error(fn(_) { "y is not a number: " + b }))?
+  Ok(#(x, y))
+}
+
+// 4.3 Option for "it failed" loses why.
+lookup_wrong(table: List(#(String, Int)), key: String) -> Option(Int) {
+  list.key_find(table, key)
+}
+
+lookup(table: List(#(String, Int)), key: String) -> Result(Int, String) {
+  match list.key_find(table, key) {
+    Some(value) if value >= 0 -> Ok(value)
+    Some(value) -> Error(key + " has a negative value: " + int.to_string(value))
+    None -> Error("no entry for " + key)
+  }
+}
+
+// 4.4 todo compiles; the path that reaches it does not survive.
+discount_wrong(code: String) -> Int {
+  match code {
+    "WELCOME" -> 10
+    _ -> todo as "other codes"
+  }
+}
+
+// 4.5 A Result in a list: all or nothing must be decided.
+parse_all_wrong(texts: List(String)) -> List(Int) {
+  list.filter_map(texts, fn(text: String) { result.to_option(int.parse(text)) })
+}
+
+parse_all(texts: List(String)) -> Result(List(Int), String) {
+  list.try_map(texts, fn(text: String) {
+    int.parse(text) |> result.map_error(fn(_) { "not a number: " + text })
+  })
+}

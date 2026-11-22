@@ -1,0 +1,47 @@
+//// Chapter 12: testing.
+
+module testing
+
+import pooka/bit_array
+import pooka/list
+import pooka/otp
+import pooka/string
+
+// Split text into chunks of at most `size` graphemes.
+chunks_wrong(text: String, size: Int) -> List(String) {
+  let letters = string.graphemes(text)
+  take_wrong(letters, size, [])
+}
+
+take_wrong(letters: List(String), size: Int, acc: List(String)) -> List(String) {
+  match list.length(letters) >= size {
+    True -> take_wrong(list.drop(letters, size), size, [string.join(list.take(letters, size), ""), ..acc])
+    // The last, shorter chunk is forgotten.
+    False -> list.reverse(acc)
+  }
+}
+
+chunks(text: String, size: Int) -> List(String) {
+  list.map(list.chunk(string.graphemes(text), size), fn(part: List(String)) { string.join(part, "") })
+}
+
+// A worker that answers after some time.
+slow_double(n: Int, delay: Int, reply: otp.Subject(Int)) -> Nil {
+  let _ = otp.spawn(fn() {
+    otp.sleep(delay)
+    otp.send(reply, n * 2)
+  })
+  Nil
+}
+
+// Absolute value that forgets the most negative case of a fixed width.
+clamp_byte(n: Int) -> Int {
+  match n > 255 {
+    True -> 255
+    False -> n
+  }
+}
+
+byte_ok(n: Int) -> Bool {
+  bit_array.byte_size(<<clamp_byte(n)>>) == 1 && clamp_byte(n) >= 0 && clamp_byte(n) <= 255
+}

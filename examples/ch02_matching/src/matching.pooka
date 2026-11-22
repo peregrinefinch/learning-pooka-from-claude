@@ -1,0 +1,88 @@
+//// Chapter 2: pattern matching.
+
+module matching
+
+import pooka/bit_array
+import pooka/list
+
+// 4.1 Guards are not checked for overlap: the second arm can never run.
+class Fox(name: String, tails: Int)
+
+describe_wrong(fox: Fox) -> String {
+  match fox {
+    Fox(_, tails) if tails > 1 -> "a fox with tails"
+    Fox(_, tails) if tails > 8 -> "an old fox"
+    Fox(_, _) -> "a young fox"
+  }
+}
+
+// Fixed: the narrowest condition first.
+describe(fox: Fox) -> String {
+  match fox {
+    Fox(_, tails) if tails > 8 -> "an old fox"
+    Fox(_, tails) if tails > 1 -> "a fox with tails"
+    Fox(_, _) -> "a young fox"
+  }
+}
+
+// 4.2 A read is not a message. Frames here are a length byte and payload.
+class Parsed {}
+class Frame(payload: BitArray, rest: BitArray) is Parsed
+class NeedMore is Parsed {}
+class Invalid(reason: String) is Parsed
+
+// Wrong: anything that does not match is "invalid", including half a frame.
+parse_wrong(bytes: BitArray) -> Parsed {
+  match bytes {
+    <<size, payload:bytes-size(size), rest:bytes>> -> Frame(payload, rest)
+    _ -> Invalid("bad frame")
+  }
+}
+
+// Fixed: too little is not wrong, it is early.
+parse(bytes: BitArray) -> Parsed {
+  match bytes {
+    <<size, payload:bytes-size(size), rest:bytes>> -> Frame(payload, rest)
+    <<size, partial:bytes>> if bit_array.byte_size(partial) < size -> NeedMore()
+    <<>> -> NeedMore()
+    _ -> Invalid("bad frame")
+  }
+}
+
+// 4.3 [x] means exactly one element.
+first_name_wrong(names: List(String)) -> String {
+  match names {
+    [name] -> name
+    _ -> "nobody"
+  }
+}
+
+first_name(names: List(String)) -> String {
+  match names {
+    [name, ..] -> name
+    [] -> "nobody"
+  }
+}
+
+// 4.4 let assert on input is a crash waiting for its input.
+port_wrong(pair: List(String)) -> String {
+  let assert [_, port] = pair
+  port
+}
+
+port(pair: List(String)) -> Result(String, String) {
+  match pair {
+    [_, port] -> Ok(port)
+    _ -> Error("expected host and port")
+  }
+}
+
+// 4.5 A literal pattern compares exactly: header names have case.
+is_json_wrong(headers: List(#(String, String))) -> Bool {
+  list.any(headers, fn(header: #(String, String)) {
+    match header {
+      #("content-type", "application/json") -> True
+      _ -> False
+    }
+  })
+}

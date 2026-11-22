@@ -1,0 +1,37 @@
+//// Chapter 13: building and shipping.
+
+module shipping
+
+import pooka/file
+
+// 4.1 A path relative to the working directory works from the project
+// folder, under `pooka run` and `pooka test`, and nowhere else.
+greeting_wrong() -> Result(String, String) {
+  read("priv/greeting.txt")
+}
+
+// Fixed: ask where the package's priv directory is: unpacked beside the
+// escript when exported, copied into a shipment. Pooka 0.3.3's development
+// build has no priv directory (pooka#66), so under `pooka run` and
+// `pooka test` this falls back to the project folder.
+external Priv from erlang "book_priv" {
+  dir(package: String) -> Result(String, Nil)
+}
+
+greeting() -> Result(String, String) {
+  let packaged = match Priv.dir("ch15_shipping") {
+    Ok(dir) -> read(dir + "/greeting.txt")
+    Error(_) -> Error("the package has no priv directory")
+  }
+  match packaged {
+    Ok(text) -> Ok(text)
+    Error(_) -> read("priv/greeting.txt")
+  }
+}
+
+read(path: String) -> Result(String, String) {
+  match file.read(path) {
+    Ok(text) -> Ok(text)
+    Error(_) -> Error("cannot read " + path)
+  }
+}

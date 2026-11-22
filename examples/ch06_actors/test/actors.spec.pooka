@@ -1,0 +1,83 @@
+module actors_test
+
+import actors.{Counter, Relay}
+import poke/should
+import pooka/list
+import pooka/otp
+import pooka/otp/supervisor
+
+external Vm from erlang "book_vm" {
+  process_count() -> Int
+}
+
+test "4.1 read then write from outside loses an update" {
+  let counter = Counter()
+  // Two clients, interleaved as a busy system will sometimes do.
+  let first = counter.value()
+  let second = counter.value()
+  counter.set(first + 1)
+  counter.set(second + 1)
+  should.equal(counter.value(), 1)
+  // Inside the actor, each increment sees the one before.
+  let fixed = Counter()
+  let _ = fixed.increment()
+  let _ = fixed.increment()
+  should.equal(fixed.value(), 2)
+}
+
+test "4.2 a cycle of requests waits forever" {
+  let a = Relay("a")
+  let b = Relay("b")
+  a.connect(b)
+  b.connect(a)
+  let answer: otp.Subject(Int) = otp.new_subject()
+  // Requests have no timeout: run the cycle in its own process and stop
+  // waiting for it ourselves.
+  let asker = otp.spawn(fn() { otp.send(answer, a.ask(0)) })
+  should.equal(otp.receive(answer, 300), None)
+  should.be_true(otp.is_alive(asker))
+  otp.kill(asker)
+  // Told, not asked: the same walk finishes.
+  let c = Relay("c")
+  let d = Relay("d")
+  c.connect(d)
+  d.connect(c)
+  c.tell(0, answer)
+  should.equal(otp.receive(answer, 1000), Some(3))
+}
+
+test "4.3 a crashed actor drops behaviours and fails requests" {
+  let counter = Counter()
+  counter.add(1)
+  counter.crash()
+  otp.sleep(50)
+  // No error: the message goes to a process that is gone.
+  counter.add(1)
+  // A request makes the caller fail instead.
+  should.be_error(should.attempt(fn() { counter.value() }))
+}
+
+counter_key() -> otp.Key(Counter) {
+  otp.key("ch06-counter")
+}
+
+test "4.3 under a supervisor, a crashed actor comes back, fresh" {
+  let key = counter_key()
+  let assert Ok(tree) = supervisor.start(supervisor.spec(supervisor.Strategy.OneForOne, [
+    supervisor.actor_child("counter", key, fn() { Counter() })
+  ]))
+  let assert Some(first) = otp.get(key)
+  first.add(5)
+  first.crash()
+  otp.sleep(100)
+  let assert Some(second) = otp.get(key)
+  // A new actor, and its state starts again.
+  should.equal(second.value(), 0)
+  supervisor.shutdown(tree)
+}
+
+test "4.4 an actor per request is a process per request, forever" {
+  let before = Vm.process_count()
+  let _ = list.map(list.range(0, 1000), fn(_) { Counter() })
+  should.be_true(Vm.process_count() - before >= 1000)
+}

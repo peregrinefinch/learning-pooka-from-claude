@@ -1,0 +1,31 @@
+module families_test
+
+import families.{Parcel, Rect, Triangle}
+import poke/should
+
+test "4.1 the wildcard arm gives a new shape an area of zero" {
+  should.equal(families.area_wrong(Rect(2.0, 3.0)), families.area(Rect(2.0, 3.0)))
+  should.equal(families.area_wrong(Triangle(2.0, 3.0)), 0.0)
+  should.equal(families.area(Triangle(2.0, 3.0)), 3.0)
+}
+
+test "4.2 a typo in a string state is silently another state" {
+  should.equal(families.deliver_wrong("packed"), "shipped")
+  should.equal(families.deliver_wrong("Packed"), "Packed")
+  should.equal(families.deliver(Parcel.Packed), Parcel.Shipped)
+}
+
+test "4.3 one function serves every sensor" {
+  should.equal(families.warmest(families.house()), "study")
+}
+
+test "4.4 a list literal of mixed implementers" {
+  should.equal(list_length(families.house()), 2)
+}
+
+list_length(sensors: List(families.Sensor)) -> Int {
+  match sensors {
+    [] -> 0
+    [_, ..rest] -> 1 + list_length(rest)
+  }
+}

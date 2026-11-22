@@ -1,0 +1,42 @@
+module values_test
+
+import poke/should
+import pooka/string
+import values
+
+test "4.1 truncating division puts -1 and +1 in the same bucket" {
+  should.equal(values.bucket_wrong(1, 1000), 0)
+  should.equal(values.bucket_wrong(-1, 1000), 0)
+  should.equal(values.bucket(-1, 1000), -1)
+  should.equal(values.bucket(-1000, 1000), -1)
+  should.equal(values.bucket(-1001, 1000), -2)
+  should.equal(values.bucket(999, 1000), 0)
+}
+
+test "4.2 a string's length is not its size in bytes" {
+  should.equal(values.content_length_wrong("hello"), values.content_length("hello"))
+  should.equal(values.content_length_wrong("naïve"), 5)
+  should.equal(values.content_length("naïve"), 6)
+  // A flag is one grapheme, two code points, eight bytes.
+  should.equal(string.grapheme_length("🇬🇷"), 1)
+  should.equal(values.content_length("🇬🇷"), 8)
+}
+
+test "4.3 floats that should add up do not compare equal" {
+  should.be_true(values.balanced_wrong([0.5, 0.25], 0.75))
+  should.be_false(values.balanced_wrong([0.1, 0.2], 0.3))
+  should.be_true(values.balanced([0.1, 0.2], 0.3))
+}
+
+test "4.4 no overflow means no warning: bound sizes where they enter" {
+  should.equal(values.allocate_wrong("99999999999999999999999999"), Ok(99999999999999999999999999))
+  should.equal(values.allocate("99999999999999999999999999", 1048576), Error("out of range"))
+  should.equal(values.allocate("-5", 1048576), Error("out of range"))
+}
+
+test "4.5 forcing bytes into a String crashes on the first invalid byte" {
+  should.equal(values.describe_wrong(<<"owl":utf8>>), "owl")
+  should.equal(values.describe(<<0xff, 0xfe>>), Error("not UTF-8"))
+  let outcome = should.attempt(fn() { values.describe_wrong(<<0xff, 0xfe>>) })
+  should.be_error(outcome)
+}

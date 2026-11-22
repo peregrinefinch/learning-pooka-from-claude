@@ -1,0 +1,77 @@
+module machines_test
+
+import machines.{Beats, Door, Open, Pass, Status, Switch, Unlock}
+import poke/should
+import pooka/otp
+import pooka/otp/statem
+
+status(machine: statem.Machine(machines.DoorEvent)) -> Door {
+  let assert Ok(phase) = statem.call(machine, fn(reply) { Status(reply) }, 1000)
+  phase
+}
+
+// Ask every 20 ms for 400 ms, as a dashboard would.
+poll(machine: statem.Machine(machines.DoorEvent), times: Int) -> Door {
+  let phase = status(machine)
+  match times {
+    0 -> phase
+    _ -> {
+      otp.sleep(20)
+      poll(machine, times - 1)
+    }
+  }
+}
+
+test "4.1 an event timeout never fires while someone keeps asking" {
+  let wrong = machines.start_door(machines.door_wrong)
+  statem.send(wrong, Open())
+  should.equal(poll(wrong, 20), Door.Opened)
+  statem.shutdown(wrong)
+  let fixed = machines.start_door(machines.door)
+  statem.send(fixed, Open())
+  should.equal(poll(fixed, 20), Door.Closed)
+  statem.shutdown(fixed)
+}
+
+test "4.2 a phase kept in the data never releases postponed requests" {
+  let wrong = machines.start_gate(machines.gate_wrong)
+  let waiting: otp.Subject(String) = otp.new_subject()
+  statem.send(wrong, Pass(waiting))
+  statem.send(wrong, Unlock())
+  should.equal(otp.receive(waiting, 300), None)
+  statem.shutdown(wrong)
+  let fixed = machines.start_gate(machines.gate)
+  statem.send(fixed, Pass(waiting))
+  statem.send(fixed, Unlock())
+  should.equal(otp.receive(waiting, 300), Some("through"))
+  statem.shutdown(fixed)
+}
+
+beats(machine: statem.Machine(machines.LightEvent)) -> Int {
+  let assert Ok(count) = statem.call(machine, fn(reply) { Beats(reply) }, 1000)
+  count
+}
+
+// Switch every 20 ms for about 400 ms.
+traffic(machine: statem.Machine(machines.LightEvent), times: Int) -> Nil {
+  match times {
+    0 -> Nil
+    _ -> {
+      statem.send(machine, Switch())
+      otp.sleep(20)
+      traffic(machine, times - 1)
+    }
+  }
+}
+
+test "4.3 a state timeout as a heartbeat stops at the first transition" {
+  let first: machines.LightEvent = machines.Beat()
+  let wrong = machines.start_light(machines.light_wrong, statem.state_timeout(50, first))
+  traffic(wrong, 20)
+  should.be_true(beats(wrong) <= 1)
+  statem.shutdown(wrong)
+  let fixed = machines.start_light(machines.light, statem.named_timeout("heartbeat", 50, first))
+  traffic(fixed, 20)
+  should.be_true(beats(fixed) >= 5)
+  statem.shutdown(fixed)
+}

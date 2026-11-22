@@ -1,0 +1,69 @@
+//// Chapter 6: actors.
+
+module actors
+
+import pooka/otp
+
+actor Counter {
+  var count: Int = 0
+
+  be add(amount: Int) {
+    count += amount
+  }
+
+  // A request: the caller waits for it.
+  set(value: Int) -> Nil {
+    count = value
+  }
+
+  value() -> Int {
+    count
+  }
+
+  // Read and change in one step, inside the actor.
+  increment() -> Int {
+    count += 1
+    count
+  }
+
+  be crash() {
+    panic as "the counter broke"
+  }
+}
+
+// 4.1 Read in one message, write in another: another client can come
+// between them.
+increment_wrong(counter: Counter) -> Nil {
+  let now = counter.value()
+  counter.set(now + 1)
+}
+
+// 4.2 Two actors that call each other wait for each other.
+actor Relay {
+  var peer: Option(Relay) = None
+  let name: String
+
+  new(name: String) {
+    self.name = name
+  }
+
+  be connect(other: Relay) {
+    peer = Some(other)
+  }
+
+  // Asks the peer, which asks back: a cycle of requests.
+  ask(depth: Int) -> Int {
+    match #(peer, depth < 3) {
+      #(Some(other), True) -> other.ask(depth + 1)
+      _ -> depth
+    }
+  }
+
+  // Fixed: the peer is told, not asked; the answer comes back as a message.
+  be tell(depth: Int, answer: otp.Subject(Int)) {
+    match #(peer, depth < 3) {
+      #(Some(other), True) -> other.tell(depth + 1, answer)
+      _ -> otp.send(answer, depth)
+    }
+  }
+}

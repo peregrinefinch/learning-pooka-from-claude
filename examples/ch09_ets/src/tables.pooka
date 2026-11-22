@@ -1,0 +1,86 @@
+//// Chapter 9: ETS tables.
+
+module tables
+
+import pooka/list
+import pooka/otp
+import pooka/otp/ets.{Access, Kind}
+
+// 4.1 A table belongs to the process that created it.
+// Wrong: created by a short-lived worker, handed back, and gone with it.
+table_from_worker() -> ets.Table(String, Int) {
+  let made: otp.Subject(ets.Table(String, Int)) = otp.new_subject()
+  let _ = otp.spawn(fn() {
+    let assert Ok(table) = ets.create(Kind.Set, Access.Public)
+    otp.send(made, table)
+  })
+  let assert Some(table) = otp.receive(made, 1000)
+  table
+}
+
+// Fixed: the owner is a process that lives as long as the table is needed
+// (here it waits for a stop message; in an application, a supervised one).
+class Owned(table: ets.Table(String, Int), stop: otp.Subject(Nil))
+
+owned_table() -> Owned {
+  let made: otp.Subject(Owned) = otp.new_subject()
+  let _ = otp.spawn(fn() {
+    let assert Ok(table) = ets.create(Kind.Set, Access.Public)
+    let stop: otp.Subject(Nil) = otp.new_subject()
+    otp.send(made, Owned(table, stop))
+    let _ = otp.receive_forever(stop)
+    Nil
+  })
+  let assert Some(owned) = otp.receive(made, 1000)
+  owned
+}
+
+// 4.2 Read, then write: two writers can read the same value.
+count_wrong(table: ets.Table(String, Int), key: String) -> Int {
+  let now = match ets.lookup(table, key) {
+    Ok([value]) -> value
+    _ -> 0
+  }
+  now
+}
+
+store(table: ets.Table(String, Int), key: String, value: Int) -> Nil {
+  let assert Ok(_) = ets.insert(table, key, value)
+  Nil
+}
+
+// Fixed: one atomic operation.
+count(table: ets.Table(String, Int), key: String) -> Int {
+  let assert Ok(value) = ets.increment(table, key, 1, 0)
+  value
+}
+
+// 4.3 A protected table only takes writes from its owner.
+write_from_worker_wrong(table: ets.Table(String, Int), key: String, value: Int) -> Nil {
+  let done: otp.Subject(Nil) = otp.new_subject()
+  let _ = otp.spawn(fn() {
+    let _ = ets.insert(table, key, value)
+    otp.send(done, Nil)
+  })
+  let _ = otp.receive(done, 1000)
+  Nil
+}
+
+// 4.4 A bag keeps every row for a key; a set replaces.
+latest_wrong(kind: Kind, readings: List(Int)) -> List(Int) {
+  let assert Ok(table) = ets.create(kind, Access.Private)
+  list.each(readings, fn(reading: Int) {
+    let assert Ok(_) = ets.insert(table, "study", reading)
+    Nil
+  })
+  let assert Ok(values) = ets.lookup(table, "study")
+  values
+}
+
+// 4.5 Only an ordered set keeps keys in order.
+first_keys(kind: Kind, keys: List(Int)) -> List(Int) {
+  let assert Ok(table) = ets.create(kind, Access.Private)
+  let assert Ok(_) = ets.insert_many(table, list.map(keys, fn(key: Int) { #(key, key) }))
+  let assert Ok(rows) = ets.entries(table)
+  list.map(rows, fn(row: #(Int, Int)) { row.0 })
+}

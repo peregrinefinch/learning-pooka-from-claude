@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE language>
+<!-- KDE syntax definition for Pooka, used by pandoc (skylighting) to highlight the book. -->
+<language name="Pooka" section="Sources" version="1" kateversion="5.0" extensions="*.pooka" mimetype="text/x-pooka" license="MIT">
+  <highlighting>
+    <list name="keywords">
+      <item>module</item>
+      <item>import</item>
+      <item>external</item>
+      <item>class</item>
+      <item>actor</item>
+      <item>interface</item>
+      <item>enum</item>
+      <item>is</item>
+      <item>with</item>
+      <item>let</item>
+      <item>var</item>
+      <item>be</item>
+      <item>new</item>
+      <item>match</item>
+      <item>if</item>
+      <item>fn</item>
+      <item>test</item>
+      <item>skip</item>
+      <item>assert</item>
+      <item>panic</item>
+      <item>todo</item>
+      <item>echo</item>
+      <item>pub</item>
+      <item>type</item>
+      <item>as</item>
+    </list>
+    <list name="constants">
+      <item>True</item>
+      <item>False</item>
+      <item>Nil</item>
+      <item>Ok</item>
+      <item>Error</item>
+      <item>Some</item>
+      <item>None</item>
+    </list>
+    <list name="types">
+      <item>Int</item>
+      <item>Float</item>
+      <item>String</item>
+      <item>Bool</item>
+      <item>List</item>
+      <item>Result</item>
+      <item>Option</item>
+      <item>BitArray</item>
+      <item>Dict</item>
+      <item>Set</item>
+    </list>
+    <contexts>
+      <context name="Normal" attribute="Normal Text" lineEndContext="#stay">
+        <DetectSpaces/>
+        <keyword attribute="Keyword" String="keywords" context="#stay"/>
+        <keyword attribute="Constant" String="constants" context="#stay"/>
+        <keyword attribute="DataType" String="types" context="#stay"/>
+        <Detect2Chars attribute="Comment" context="Comment" char="/" char1="/"/>
+        <DetectChar attribute="String" context="String" char="&quot;"/>
+        <RegExpr attribute="Atom" context="#stay" String="'[^'\n]*'"/>
+        <RegExpr attribute="Float" context="#stay" String="\b[0-9][0-9_]*\.[0-9][0-9_]*([eE][-+]?[0-9]+)?\b"/>
+        <RegExpr attribute="Number" context="#stay" String="\b(0x[0-9a-fA-F_]+|0b[01_]+|0o[0-7_]+|[0-9][0-9_]*)\b"/>
+        <RegExpr attribute="Type" context="#stay" String="\b[A-Z][A-Za-z0-9_]*\b"/>
+        <RegExpr attribute="Function" context="#stay" String="\b[a-z_][a-z0-9_]*(?=\s*\()"/>
+        <RegExpr attribute="Operator" context="#stay" String="\|&gt;|-&gt;|&lt;&lt;|&gt;&gt;|\.\.|[-+*/%=&lt;&gt;!&amp;|?#]"/>
+      </context>
+      <context name="Comment" attribute="Comment" lineEndContext="#pop">
+        <DetectSpaces/>
+        <IncludeRules context="##Comments"/>
+      </context>
+      <context name="String" attribute="String" lineEndContext="#stay">
+        <RegExpr attribute="Special" context="#stay" String="\\(u\{[0-9a-fA-F]+\}|.)"/>
+        <DetectChar attribute="String" context="#pop" char="&quot;"/>
+      </context>
+    </contexts>
+    <itemDatas>
+      <itemData name="Normal Text" defStyleNum="dsNormal"/>
+      <itemData name="Keyword" defStyleNum="dsKeyword"/>
+      <itemData name="Constant" defStyleNum="dsConstant"/>
+      <itemData name="DataType" defStyleNum="dsDataType"/>
+      <itemData name="Type" defStyleNum="dsDataType"/>
+      <itemData name="Function" defStyleNum="dsFunction"/>
+      <itemData name="Comment" defStyleNum="dsComment"/>
+      <itemData name="String" defStyleNum="dsString"/>
+      <itemData name="Special" defStyleNum="dsSpecialChar"/>
+      <itemData name="Atom" defStyleNum="dsSpecialString"/>
+      <itemData name="Number" defStyleNum="dsDecVal"/>
+      <itemData name="Float" defStyleNum="dsFloat"/>
+      <itemData name="Operator" defStyleNum="dsOperator"/>
+    </itemDatas>
+  </highlighting>
+  <general>
+    <comments>
+      <comment name="singleLine" start="//"/>
+    </comments>
+    <keywords casesensitive="1"/>
+  </general>
+</language>

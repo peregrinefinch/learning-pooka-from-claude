@@ -1,0 +1,38 @@
+module errors_test
+
+import errors.{Sink}
+import poke/should
+
+test "4.1 let _ = hides that the sink closed; the loop keeps working" {
+  // The happy path cannot tell them apart.
+  should.equal(errors.send_all_wrong(Sink(100), 10), 10)
+  should.equal(errors.send_all(Sink(100), 0, 10), Ok(10))
+  // A sink closing after 3 writes: one stops, the other writes 1000 times.
+  should.equal(errors.send_all_wrong(Sink(3), 1000), 1000)
+  should.equal(errors.send_all(Sink(3), 0, 1000), Error("closed"))
+}
+
+test "4.2 ? passes the error along, so say which step failed" {
+  should.equal(errors.parse_pair_wrong("1,x"), Error("not a number"))
+  should.equal(errors.parse_pair_wrong("x,1"), Error("not a number"))
+  should.equal(errors.parse_pair("x,1"), Error("x is not a number: x"))
+  should.equal(errors.parse_pair("1,x"), Error("y is not a number: x"))
+}
+
+test "4.3 None cannot say why" {
+  let table = [#("owls", 3), #("cats", -1)]
+  should.equal(errors.lookup_wrong(table, "cats"), Some(-1))
+  should.equal(errors.lookup(table, "cats"), Error("cats has a negative value: -1"))
+  should.equal(errors.lookup(table, "bats"), Error("no entry for bats"))
+}
+
+test "4.4 todo is fine until the first customer with another code" {
+  should.equal(errors.discount_wrong("WELCOME"), 10)
+  should.be_error(should.attempt(fn() { errors.discount_wrong("SPRING") }))
+}
+
+test "4.5 filter_map drops bad input without a word" {
+  should.equal(errors.parse_all_wrong(["1", "2", "three", "4"]), [1, 2, 4])
+  should.equal(errors.parse_all(["1", "2", "three", "4"]), Error("not a number: three"))
+  should.equal(errors.parse_all(["1", "2"]), Ok([1, 2]))
+}

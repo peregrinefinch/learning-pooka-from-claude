@@ -1,0 +1,24 @@
+module interop_test
+
+import interop
+import poke/should
+import pooka/env
+import pooka/string
+
+test "4.1 an atom where the signature promised a String crashes later" {
+  should.equal(interop.describe_wrong("pooka.toml"), "read pooka.toml")
+  should.be_error(should.attempt(fn() { interop.describe_wrong("no-such-file") }))
+  should.equal(interop.describe("no-such-file"), "cannot read no-such-file: enoent")
+}
+
+test "4.2 false is not None, a tuple is not Some" {
+  should.be_error(should.attempt(fn() { interop.age_wrong([#("ada", 36)], "ada") }))
+  should.be_error(should.attempt(fn() { interop.age_wrong([#("ada", 36)], "ren") }))
+}
+
+test "4.3 a binary where Erlang wants a charlist" {
+  should.be_error(should.attempt(fn() { interop.home_wrong() }))
+  // The standard library's own wrapper.
+  let assert Ok(Some(home)) = env.get("HOME")
+  should.be_true(string.starts_with(home, "/"))
+}

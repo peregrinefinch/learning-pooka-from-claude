@@ -1,0 +1,29 @@
+module classes_test
+
+import classes.{Basket, Counter, Height, Query, Width, Window}
+import poke/should
+
+test "4.1 swapped arguments of one type compile and are wrong" {
+  let window = classes.area_text_wrong(600, 800)
+  should.equal(window, Window(600, 800))
+  should.equal(window.width, 600)
+  // With their own types, swapping would not compile; this is the right way.
+  let frame = classes.frame(Height(600), Width(800))
+  should.equal(frame.width.value, 800)
+}
+
+test "4.2 a rebuild that forgets a field resets it" {
+  let c = Counter("cache", 1, 5, "a")
+  should.equal(classes.hit_wrong(c, "b").misses, 0)
+  should.equal(classes.hit(c, "b"), Counter("cache", 2, 5, "b"))
+}
+
+test "4.3 a method returns a new value; ignoring it changes nothing" {
+  should.equal(classes.fill_wrong(Basket([]), ["owl", "fox"]).items, [])
+  should.equal(classes.fill(Basket([]), ["owl", "fox"]).items, ["owl", "fox"])
+}
+
+test "4.4 == compares every field" {
+  should.be_false(classes.same_query_wrong(Query("/owls", 1), Query("/owls", 2)))
+  should.be_true(classes.same_query(Query("/owls", 1), Query("/owls", 2)))
+}

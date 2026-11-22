@@ -1,0 +1,74 @@
+//// Chapter 4: classes and immutable data.
+
+module classes
+
+import pooka/list
+
+// 4.1 Two fields of the same type: the constructor cannot tell them apart.
+class Window(width: Int, height: Int)
+
+area_text_wrong(height: Int, width: Int) -> Window {
+  // Arguments in the order the caller had them, not the class.
+  Window(height, width)
+}
+
+// Fixed: give the meanings their own types.
+class Width(value: Int)
+class Height(value: Int)
+class Frame(width: Width, height: Height)
+
+frame(height: Height, width: Width) -> Frame {
+  Frame(width, height)
+}
+
+// 4.2 No record update: every rebuild must carry every field.
+class Counter(name: String, hits: Int, misses: Int, last: String)
+
+hit_wrong(c: Counter, key: String) -> Counter {
+  // A field forgotten in one of many rebuilds: misses starts again at 0.
+  Counter(c.name, c.hits + 1, 0, key)
+}
+
+// Fixed: one helper per field, used everywhere.
+with_hits(c: Counter, hits: Int) -> Counter {
+  Counter(c.name, hits, c.misses, c.last)
+}
+
+with_last(c: Counter, last: String) -> Counter {
+  Counter(c.name, c.hits, c.misses, last)
+}
+
+hit(c: Counter, key: String) -> Counter {
+  with_last(with_hits(c, c.hits + 1), key)
+}
+
+// 4.3 Values never change: the result must be used.
+class Basket(items: List(String)) {
+  add(item: String) -> Basket {
+    Basket(list.append(items, item))
+  }
+}
+
+fill_wrong(basket: Basket, items: List(String)) -> Basket {
+  list.each(items, fn(item: String) {
+    let _ = basket.add(item)
+    Nil
+  })
+  basket
+}
+
+fill(basket: Basket, items: List(String)) -> Basket {
+  list.fold(items, basket, fn(b: Basket, item: String) { b.add(item) })
+}
+
+// 4.4 Equality compares every field, including the ones that are not the
+// identity: a cache key with a timestamp never matches again.
+class Query(path: String, asked_at: Int)
+
+same_query_wrong(a: Query, b: Query) -> Bool {
+  a == b
+}
+
+same_query(a: Query, b: Query) -> Bool {
+  a.path == b.path
+}

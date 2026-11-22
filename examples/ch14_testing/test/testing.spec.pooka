@@ -1,0 +1,44 @@
+module testing_test
+
+import poke/generator
+import poke/property
+import poke/should
+import pooka/otp
+import pooka/otp/supervisor.{Strategy}
+import pooka/string
+import testing
+
+test "4.1 examples that happen to divide evenly hide the lost last chunk" {
+  // The happy-path test passes.
+  should.equal(testing.chunks_wrong("owlsfox!", 4), ["owls", "fox!"])
+  // A property about every input finds it.
+  let joined = fn(chunk: fn(String, Int) -> List(String)) {
+    fn(pair: #(String, Int)) { string.join(chunk(pair.0, pair.1), "") == pair.0 }
+  }
+  let source = generator.pair(generator.strings(["a", "b", "ö"], 20), generator.integers(1, 5))
+  should.be_error(property.check(source, joined(testing.chunks_wrong), property.defaults()))
+  should.be_ok(property.check(source, joined(testing.chunks), property.defaults()))
+}
+
+test "4.2 a sleep guesses how long something takes; a receive waits for it" {
+  let reply: otp.Subject(Int) = otp.new_subject()
+  testing.slow_double(21, 50, reply)
+  // Wrong: sleep a little, then look without waiting.
+  otp.sleep(10)
+  should.equal(otp.receive(reply, 0), None)
+  // Right: wait up to a generous limit for the thing itself.
+  should.equal(otp.receive(reply, 1000), Some(42))
+}
+
+test "4.3 a narrow generator never reaches the bad inputs" {
+  should.be_ok(property.check(generator.integers(0, 200), testing.byte_ok, property.defaults()))
+  should.be_error(property.check(generator.integers(-1000, 1000), testing.byte_ok, property.defaults()))
+}
+
+test "4.4 a fixed name shared between tests collides" {
+  let first = supervisor.start(supervisor.spec(Strategy.OneForOne, []).with_name("book-shared"))
+  let assert Ok(tree) = first
+  // Another test, or the same one run again before cleanup, wants the name.
+  should.be_error(supervisor.start(supervisor.spec(Strategy.OneForOne, []).with_name("book-shared")))
+  supervisor.shutdown(tree)
+}

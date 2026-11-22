@@ -1,0 +1,59 @@
+module processes_test
+
+import poke/should
+import pooka/otp
+import processes
+
+test "4.1 only the process that made a subject can receive from it" {
+  let made: otp.Subject(otp.Subject(Int)) = otp.new_subject()
+  let _ = otp.spawn(fn() {
+    let mine: otp.Subject(Int) = otp.new_subject()
+    otp.send(made, mine)
+    otp.sleep(1000)
+  })
+  let assert Some(theirs) = otp.receive(made, 1000)
+  // Anyone may send to it...
+  otp.send(theirs, 1)
+  // ...but receiving here fails.
+  should.be_error(should.attempt(fn() { otp.receive(theirs, 10) }))
+}
+
+test "4.2 an unlinked, unmonitored process fails without a word" {
+  let done: otp.Subject(Int) = otp.new_subject()
+  let _ = otp.spawn(fn() {
+    let assert True = False
+    otp.send(done, 1)
+  })
+  // The answer just never comes.
+  should.equal(otp.receive(done, 200), None)
+  // Fixed: watch it, and learn how it ended.
+  let worker = otp.spawn(fn() {
+    let assert True = False
+    Nil
+  })
+  let watch = otp.monitor(worker)
+  let assert Some(down) = otp.wait_down(watch, 1000)
+  should.be_true(down.reason != "normal")
+}
+
+test "4.3 a shared reply subject reads an old answer as the new one" {
+  let worker = processes.start_doubler()
+  let reply: otp.Subject(Int) = otp.new_subject()
+  // Asked for 1, gave up after 20 ms; asked for 2.
+  should.equal(processes.ask_wrong(worker, reply, 1, 100, 20), None)
+  should.equal(processes.ask_wrong(worker, reply, 2, 0, 500), Some(2))
+  // Fixed: a fresh reply subject per request.
+  let worker = processes.start_doubler()
+  should.equal(processes.ask(worker, 1, 100, 20), None)
+  should.equal(processes.ask(worker, 2, 0, 500), Some(4))
+}
+
+test "4.4 a fast producer turns a mailbox into an unbounded queue" {
+  let consumer = processes.start_slow_consumer()
+  // A millisecond per item: 2,000 items sent at once wait in the mailbox.
+  processes.flood(consumer, 2000)
+  should.be_true(processes.largest_backlog(consumer) > 1000)
+  // Paced in batches of 50: the backlog stays near the batch.
+  processes.paced(consumer, 2000, 50)
+  should.be_true(processes.largest_backlog(consumer) <= 51)
+}

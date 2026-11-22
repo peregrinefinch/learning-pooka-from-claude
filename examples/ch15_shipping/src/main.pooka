@@ -1,0 +1,17 @@
+module main
+
+import pooka/io
+import shipping
+
+main() {
+  let _ = io.println(describe("relative", shipping.greeting_wrong()))
+  let _ = io.println(describe("priv dir", shipping.greeting()))
+  Nil
+}
+
+describe(label: String, result: Result(String, String)) -> String {
+  match result {
+    Ok(text) -> label + ": " + text
+    Error(reason) -> label + ": " + reason
+  }
+}

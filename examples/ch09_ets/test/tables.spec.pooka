@@ -1,0 +1,54 @@
+module tables_test
+
+import poke/should
+import pooka/list
+import pooka/otp
+import pooka/otp/ets.{Access, Kind}
+import tables
+
+test "4.1 a table made by a short-lived process dies with it" {
+  let table = tables.table_from_worker()
+  otp.sleep(50)
+  should.be_error(ets.insert(table, "owls", 1))
+  should.be_error(ets.lookup(table, "owls"))
+  // Owned by a process that stays: the table stays too.
+  let owned = tables.owned_table()
+  should.be_ok(ets.insert(owned.table, "owls", 1))
+  should.equal(ets.lookup(owned.table, "owls"), Ok([1]))
+  otp.send(owned.stop, Nil)
+}
+
+test "4.2 lookup then insert loses an update" {
+  let assert Ok(table) = ets.create(Kind.Set, Access.Public)
+  // Two writers, interleaved: both read, both write.
+  let first = tables.count_wrong(table, "visits")
+  let second = tables.count_wrong(table, "visits")
+  tables.store(table, "visits", first + 1)
+  tables.store(table, "visits", second + 1)
+  should.equal(ets.lookup(table, "visits"), Ok([1]))
+  // increment reads and writes in one step.
+  let assert Ok(table) = ets.create(Kind.Set, Access.Public)
+  let _ = tables.count(table, "visits")
+  should.equal(tables.count(table, "visits"), 2)
+}
+
+test "4.3 a worker's write to a protected table fails, and let _ hides it" {
+  let assert Ok(table) = ets.create(Kind.Set, Access.Protected)
+  tables.write_from_worker_wrong(table, "owls", 1)
+  should.equal(ets.lookup(table, "owls"), Ok([]))
+  // Readers may read; the owner writes.
+  should.be_ok(ets.insert(table, "owls", 1))
+  should.equal(ets.lookup(table, "owls"), Ok([1]))
+}
+
+test "4.4 a bag keeps every reading where the latest was wanted" {
+  should.equal(list.length(tables.latest_wrong(Kind.Bag, [20, 21, 22])), 3)
+  should.equal(tables.latest_wrong(Kind.Set, [20, 21, 22]), [22])
+}
+
+test "4.5 a set's rows come in no particular order" {
+  let keys = list.map(list.range(0, 500), fn(i: Int) { i * 7919 % 1000 })
+  let sorted = list.sort(keys)
+  should.not_equal(tables.first_keys(Kind.Set, keys), sorted)
+  should.equal(tables.first_keys(Kind.OrderedSet, keys), sorted)
+}

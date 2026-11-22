@@ -1,0 +1,32 @@
+module collections_test
+
+import collections
+import poke/should
+import pooka/list
+
+external Clock from erlang "book_clock" {
+  microseconds(work: fn() -> a) -> Int
+}
+
+test "4.1 append in a loop is quadratic" {
+  should.equal(collections.squares_wrong(100), collections.squares(100))
+  let slow = Clock.microseconds(fn() { collections.squares_wrong(10000) })
+  let fast = Clock.microseconds(fn() { collections.squares(10000) })
+  should.be_true(slow > fast * 20)
+}
+
+test "4.2 indexing a list in a loop is quadratic" {
+  let values = list.range(0, 10000)
+  should.equal(collections.total_wrong(values), collections.total(values))
+  let slow = Clock.microseconds(fn() { collections.total_wrong(values) })
+  let fast = Clock.microseconds(fn() { collections.total(values) })
+  should.be_true(slow > fast * 20)
+}
+
+test "4.3 list.contains in a loop is quadratic" {
+  let values = list.map(list.range(0, 6000), fn(i: Int) { i % 3000 })
+  should.equal(collections.unique_wrong(values), collections.unique(values))
+  let slow = Clock.microseconds(fn() { collections.unique_wrong(values) })
+  let fast = Clock.microseconds(fn() { collections.unique(values) })
+  should.be_true(slow > fast * 5)
+}

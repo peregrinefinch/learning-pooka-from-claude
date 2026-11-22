@@ -1,0 +1,144 @@
+//// Chapter 10: state machines.
+
+module machines
+
+import pooka/otp.{Subject}
+import pooka/otp/statem
+
+// 4.1 A door that should close itself 100 ms after opening.
+enum Door {
+  Closed,
+  Opened
+}
+
+class DoorEvent {}
+class Open is DoorEvent {}
+class AutoClose is DoorEvent {}
+class Status(reply: Subject(Door)) is DoorEvent
+
+// Wrong: an event timeout is cancelled by any event, including a status query.
+door_wrong(phase: Door, data: Nil, event: DoorEvent) -> statem.Step(Door, Nil, DoorEvent) {
+  match event {
+    Open -> {
+      let close: DoorEvent = AutoClose()
+      statem.transition(Door.Opened, data).with_actions([statem.event_timeout(100, close)])
+    }
+    AutoClose -> statem.transition(Door.Closed, data)
+    Status(reply) -> {
+      otp.send(reply, phase)
+      statem.stay(data)
+    }
+  }
+}
+
+// Fixed: a state timeout runs until the state changes, whatever else arrives.
+door(phase: Door, data: Nil, event: DoorEvent) -> statem.Step(Door, Nil, DoorEvent) {
+  match event {
+    Open -> {
+      let close: DoorEvent = AutoClose()
+      statem.transition(Door.Opened, data).with_actions([statem.state_timeout(100, close)])
+    }
+    AutoClose -> statem.transition(Door.Closed, data)
+    Status(reply) -> {
+      otp.send(reply, phase)
+      statem.stay(data)
+    }
+  }
+}
+
+start_door(handle: fn(Door, Nil, DoorEvent) -> statem.Step(Door, Nil, DoorEvent)) -> statem.Machine(DoorEvent) {
+  let assert Ok(machine) = statem.start(statem.spec(fn(_) { Ok(#(Door.Closed, Nil, [])) }, handle))
+  machine
+}
+
+// 4.2 A gate that holds requests while locked.
+enum Gate {
+  Locked,
+  Unlocked
+}
+
+class GateEvent {}
+class Pass(reply: Subject(String)) is GateEvent
+class Unlock is GateEvent {}
+
+// Wrong: the lock is part of the data, so the phase never changes and
+// postponed requests are never tried again.
+gate_wrong(phase: Gate, locked: Bool, event: GateEvent) -> statem.Step(Gate, Bool, GateEvent) {
+  match event {
+    Pass(reply) -> match locked {
+      True -> statem.stay(locked).with_actions([statem.postpone()])
+      False -> {
+        otp.send(reply, "through")
+        statem.stay(locked)
+      }
+    }
+    Unlock -> statem.stay(False)
+  }
+}
+
+// Fixed: locked and unlocked are phases; unlocking is a transition.
+gate(phase: Gate, data: Bool, event: GateEvent) -> statem.Step(Gate, Bool, GateEvent) {
+  match #(phase, event) {
+    #(Gate.Locked, Pass(_)) -> statem.stay(data).with_actions([statem.postpone()])
+    #(Gate.Unlocked, Pass(reply)) -> {
+      otp.send(reply, "through")
+      statem.stay(data)
+    }
+    #(_, Unlock) -> statem.transition(Gate.Unlocked, False)
+  }
+}
+
+start_gate(handle: fn(Gate, Bool, GateEvent) -> statem.Step(Gate, Bool, GateEvent)) -> statem.Machine(GateEvent) {
+  let assert Ok(machine) = statem.start(statem.spec(fn(_) { Ok(#(Gate.Locked, True, [])) }, handle))
+  machine
+}
+
+// 4.3 A machine that changes state often and must send a heartbeat every
+// 50 ms whatever its state.
+enum Light {
+  Red,
+  Green
+}
+
+class LightEvent {}
+class Switch is LightEvent {}
+class Beat is LightEvent {}
+class Beats(reply: Subject(Int)) is LightEvent
+
+// Wrong: a state timeout is cancelled by every transition.
+light_wrong(phase: Light, beats: Int, event: LightEvent) -> statem.Step(Light, Int, LightEvent) {
+  let beat: LightEvent = Beat()
+  match event {
+    Switch -> statem.transition(flip(phase), beats)
+    Beat -> statem.stay(beats + 1).with_actions([statem.state_timeout(50, beat)])
+    Beats(reply) -> {
+      otp.send(reply, beats)
+      statem.stay(beats)
+    }
+  }
+}
+
+// Fixed: a named timeout runs across transitions until replaced or cancelled.
+light(phase: Light, beats: Int, event: LightEvent) -> statem.Step(Light, Int, LightEvent) {
+  let beat: LightEvent = Beat()
+  match event {
+    Switch -> statem.transition(flip(phase), beats)
+    Beat -> statem.stay(beats + 1).with_actions([statem.named_timeout("heartbeat", 50, beat)])
+    Beats(reply) -> {
+      otp.send(reply, beats)
+      statem.stay(beats)
+    }
+  }
+}
+
+flip(phase: Light) -> Light {
+  match phase {
+    Light.Red -> Light.Green
+    Light.Green -> Light.Red
+  }
+}
+
+start_light(handle: fn(Light, Int, LightEvent) -> statem.Step(Light, Int, LightEvent), first: statem.Action(LightEvent)) -> statem.Machine(LightEvent) {
+  let assert Ok(machine) = statem.start(statem.spec(fn(_) { Ok(#(Light.Red, 0, [first])) }, handle))
+  machine
+}

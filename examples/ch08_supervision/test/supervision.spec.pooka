@@ -1,0 +1,74 @@
+module supervision_test
+
+import poke/should
+import pooka/otp
+import pooka/otp/supervisor.{Restart, Strategy}
+import supervision
+
+test "4.1 one for all restarts the healthy sibling and loses its state" {
+  let pair = supervision.start_pair(Strategy.OneForAll, "all")
+  supervision.current(pair.foxes).add(7)
+  supervision.current(pair.owls).crash()
+  otp.sleep(100)
+  should.equal(supervision.current(pair.foxes).value(), 0)
+  supervisor.shutdown(pair.tree)
+  // One for one: only the child that failed starts again.
+  let pair = supervision.start_pair(Strategy.OneForOne, "one")
+  supervision.current(pair.foxes).add(7)
+  supervision.current(pair.owls).crash()
+  otp.sleep(100)
+  should.equal(supervision.current(pair.foxes).value(), 7)
+  supervisor.shutdown(pair.tree)
+}
+
+test "4.2 a handle kept across a restart points at the dead actor" {
+  let pair = supervision.start_pair(Strategy.OneForOne, "stale")
+  let kept = supervision.current(pair.owls)
+  kept.crash()
+  otp.sleep(100)
+  should.be_error(should.attempt(fn() { kept.value() }))
+  // Look it up again after a failure.
+  should.equal(supervision.current(pair.owls).value(), 0)
+  supervisor.shutdown(pair.tree)
+}
+
+test "4.3 more crashes than the intensity allows take the supervisor down" {
+  let _ = otp.trap_exits(True)
+  let pair = supervision.start_pair(Strategy.OneForOne, "burst")
+  let pid = supervisor.pid(pair.tree)
+  // The default allows 3 restarts in 5 seconds; this is the fourth crash.
+  supervision.current(pair.owls).crash()
+  otp.sleep(50)
+  supervision.current(pair.owls).crash()
+  otp.sleep(50)
+  supervision.current(pair.owls).crash()
+  otp.sleep(50)
+  supervision.current(pair.owls).crash()
+  otp.sleep(100)
+  should.be_false(otp.is_alive(pid))
+  let _ = otp.trap_exits(False)
+}
+
+count(runs: otp.Subject(Nil), seen: Int) -> Int {
+  match otp.receive(runs, 200) {
+    Some(_) -> count(runs, seen + 1)
+    None -> seen
+  }
+}
+
+test "4.4 a permanent child that finishes is started again, and again" {
+  let _ = otp.trap_exits(True)
+  let runs: otp.Subject(Nil) = otp.new_subject()
+  let assert Ok(tree) = supervisor.start(supervisor.spec(Strategy.OneForOne, [supervision.one_job(Restart.Permanent, runs)]))
+  let pid = supervisor.pid(tree)
+  // Started, restarted until the intensity runs out, then the tree stops.
+  should.be_true(count(runs, 0) >= 4)
+  should.be_false(otp.is_alive(pid))
+  // Transient: a normal end is the end.
+  let runs: otp.Subject(Nil) = otp.new_subject()
+  let assert Ok(tree) = supervisor.start(supervisor.spec(Strategy.OneForOne, [supervision.one_job(Restart.Transient, runs)]))
+  should.equal(count(runs, 0), 1)
+  should.be_true(otp.is_alive(supervisor.pid(tree)))
+  supervisor.shutdown(tree)
+  let _ = otp.trap_exits(False)
+}

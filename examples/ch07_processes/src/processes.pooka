@@ -1,0 +1,119 @@
+//// Chapter 7: processes and mailboxes.
+
+module processes
+
+import pooka/otp
+
+// A worker answering requests after a delay.
+class Ask(reply: otp.Subject(Int), n: Int, delay: Int)
+
+start_doubler() -> otp.Subject(Ask) {
+  let ready: otp.Subject(otp.Subject(Ask)) = otp.new_subject()
+  let _ = otp.spawn(fn() {
+    let inbox: otp.Subject(Ask) = otp.new_subject()
+    otp.send(ready, inbox)
+    serve(inbox)
+  })
+  let assert Some(inbox) = otp.receive(ready, 1000)
+  inbox
+}
+
+serve(inbox: otp.Subject(Ask)) -> Nil {
+  let Ask(reply, n, delay) = otp.receive_forever(inbox)
+  otp.sleep(delay)
+  otp.send(reply, n * 2)
+  serve(inbox)
+}
+
+// 4.3 One reply subject for every request: a late answer is read as the
+// answer to the next question.
+ask_wrong(worker: otp.Subject(Ask), reply: otp.Subject(Int), n: Int, delay: Int, timeout: Int) -> Option(Int) {
+  otp.send(worker, Ask(reply, n, delay))
+  otp.receive(reply, timeout)
+}
+
+// Fixed: a fresh reply subject per request (otp.call makes one).
+ask(worker: otp.Subject(Ask), n: Int, delay: Int, timeout: Int) -> Option(Int) {
+  match otp.call(worker, fn(reply) { Ask(reply, n, delay) }, timeout) {
+    Ok(answer) -> Some(answer)
+    Error(_) -> None
+  }
+}
+
+// 4.4 A consumer slower than its producer: the mailbox is the buffer.
+class Work {}
+class Item(n: Int) is Work
+class Report(reply: otp.Subject(Int)) is Work
+class Batch(reply: otp.Subject(Nil)) is Work
+
+start_slow_consumer() -> otp.Subject(Work) {
+  let ready: otp.Subject(otp.Subject(Work)) = otp.new_subject()
+  let _ = otp.spawn(fn() {
+    let inbox: otp.Subject(Work) = otp.new_subject()
+    otp.send(ready, inbox)
+    consume(inbox, 0)
+  })
+  let assert Some(inbox) = otp.receive(ready, 1000)
+  inbox
+}
+
+consume(inbox: otp.Subject(Work), largest: Int) -> Nil {
+  let largest = int_max(largest, otp.mailbox_size())
+  match otp.receive_forever(inbox) {
+    Item(_) -> {
+      otp.sleep(1)
+      consume(inbox, largest)
+    }
+    Batch(reply) -> {
+      otp.send(reply, Nil)
+      consume(inbox, largest)
+    }
+    Report(reply) -> {
+      otp.send(reply, largest)
+      consume(inbox, 0)
+    }
+  }
+}
+
+int_max(a: Int, b: Int) -> Int {
+  match a > b {
+    True -> a
+    False -> b
+  }
+}
+
+// Wrong: send everything, as fast as possible.
+flood(consumer: otp.Subject(Work), count: Int) -> Nil {
+  match count {
+    0 -> Nil
+    _ -> {
+      otp.send(consumer, Item(count))
+      flood(consumer, count - 1)
+    }
+  }
+}
+
+// Fixed: after each batch, wait until the consumer has caught up.
+paced(consumer: otp.Subject(Work), count: Int, batch: Int) -> Nil {
+  match count {
+    0 -> Nil
+    _ -> {
+      let sent = int_min(count, batch)
+      flood(consumer, sent)
+      let _ = otp.call(consumer, fn(reply) { Batch(reply) }, 5000)
+      paced(consumer, count - sent, batch)
+    }
+  }
+}
+
+int_min(a: Int, b: Int) -> Int {
+  match a < b {
+    True -> a
+    False -> b
+  }
+}
+
+largest_backlog(consumer: otp.Subject(Work)) -> Int {
+  let assert Ok(largest) = otp.call(consumer, fn(reply) { Report(reply) }, 5000)
+  largest
+}

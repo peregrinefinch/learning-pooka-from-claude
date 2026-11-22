@@ -1,0 +1,45 @@
+module bits_test
+
+import bits
+import poke/should
+import pooka/bit_array
+import pooka/list
+
+external Binary from erlang "book_binary" {
+  referenced(bytes: BitArray) -> Int
+}
+
+external Clock from erlang "book_clock" {
+  microseconds(work: fn() -> BitArray) -> Int
+}
+
+test "4.1 a 256-byte header keeps a 1 MiB packet alive" {
+  let packet = <<0:size(8388608)>>
+  let kept = bits.header_wrong(packet)
+  should.equal(bit_array.byte_size(kept), 256)
+  should.be_true(Binary.referenced(kept) >= 1048576)
+  should.be_true(Binary.referenced(bits.header_concat_wrong(packet)) >= 1048576)
+  should.equal(Binary.referenced(bits.header(packet)), 256)
+  // Very small slices are copied by the VM already.
+  should.equal(Binary.referenced(bits.small_id(packet)), 16)
+}
+
+test "4.2 bits-size reads bits, not bytes" {
+  let frame = <<3:16, "owl":utf8>>
+  should.equal(bit_array.bit_size(bits.body_wrong(frame)), 3)
+  should.equal(bits.body(frame), <<"owl":utf8>>)
+}
+
+test "4.3 -5.0 degrees from a little-endian signed sensor" {
+  let reading = <<0xce, 0xff>>
+  should.equal(bits.temperature_wrong(reading), 52991)
+  should.equal(bits.temperature(reading), -50)
+}
+
+test "4.4 prepending copies the whole result every time" {
+  let pieces = list.map(list.range(0, 4000), fn(_) { <<0:size(800)>> })
+  should.equal(bit_array.byte_size(bits.join_wrong(pieces)), bit_array.byte_size(bits.join(pieces)))
+  let slow = Clock.microseconds(fn() { bits.join_wrong(pieces) })
+  let fast = Clock.microseconds(fn() { bits.join(pieces) })
+  should.be_true(slow > fast * 10)
+}

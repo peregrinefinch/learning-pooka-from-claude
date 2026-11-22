@@ -1,0 +1,10 @@
+//// 4.2 A development dependency imported from src: `pooka run` and
+//// `pooka test` have it, a production build does not.
+
+module main
+
+import poke/should
+
+main() {
+  should.equal(1 + 1, 2)
+}

@@ -1,0 +1,10 @@
+name = "ch08_supervision"
+version = "1.0.0"
+licences = ["MIT"]
+
+[dependencies]
+pooka_stdlib = ">= 0.4.0 and < 1.0.0"
+pooka_otp = ">= 1.1.0 and < 2.0.0"
+
+[dev-dependencies]
+poke = ">= 1.0.0 and < 2.0.0"

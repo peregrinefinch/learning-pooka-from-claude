@@ -1,0 +1,48 @@
+//// Chapter 11: talking to Erlang.
+
+module interop
+
+// 4.1 A signature that lies: file:read_file's error is an atom, not a String.
+external Erlang from erlang "file" {
+  read_file(path: String) -> Result(BitArray, String)
+}
+
+describe_wrong(path: String) -> String {
+  match Erlang.read_file(path) {
+    Ok(_) -> "read " + path
+    Error(reason) -> "cannot read " + path + ": " + reason
+  }
+}
+
+// Fixed: wrap the Erlang function so it returns what the signature says.
+external Files from erlang "book_files" {
+  read(path: String) -> Result(BitArray, String)
+}
+
+describe(path: String) -> String {
+  match Files.read(path) {
+    Ok(_) -> "read " + path
+    Error(reason) -> "cannot read " + path + ": " + reason
+  }
+}
+
+// 4.2 Erlang's false or a tuple is not an Option.
+external Lists from erlang "lists" {
+  keyfind(key: String, position: Int, pairs: List(#(String, Int))) -> Option(#(String, Int))
+}
+
+age_wrong(pairs: List(#(String, Int)), name: String) -> Int {
+  match Lists.keyfind(name, 1, pairs) {
+    Some(#(_, age)) -> age
+    None -> 0
+  }
+}
+
+// 4.3 Many Erlang functions want a charlist, not a binary string.
+external Os from erlang "os" {
+  getenv(name: String) -> String
+}
+
+home_wrong() -> String {
+  Os.getenv("HOME")
+}

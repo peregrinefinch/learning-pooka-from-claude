@@ -1,0 +1,17 @@
+module shipping_test
+
+import poke/should
+import shipping
+
+external Cwd from erlang "book_cwd" {
+  within(directory: String, work: fn() -> a) -> a
+}
+
+test "4.1 a relative path depends on where the program was started" {
+  should.equal(shipping.greeting_wrong(), Ok("Hello from priv\n"))
+  should.equal(Cwd.within("/tmp", fn() { shipping.greeting_wrong() }), Error("cannot read priv/greeting.txt"))
+}
+
+test "4.1 the priv directory is found wherever it was started (see demo.sh)" {
+  should.equal(shipping.greeting(), Ok("Hello from priv\n"))
+}

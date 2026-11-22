@@ -1,0 +1,56 @@
+//// Chapter 10: collections and performance.
+
+module collections
+
+import pooka/list
+import pooka/set
+
+// 4.1 append walks the whole list: in a loop, that is quadratic.
+squares_wrong(n: Int) -> List(Int) {
+  list.fold(list.range(0, n), [], fn(acc: List(Int), i: Int) { list.append(acc, i * i) })
+}
+
+// Fixed: prepend, then reverse once.
+squares(n: Int) -> List(Int) {
+  list.reverse(list.fold(list.range(0, n), [], fn(acc: List(Int), i: Int) { [i * i, ..acc] }))
+}
+
+// 4.2 A list is not an array: at(i) walks i elements.
+total_wrong(values: List(Int)) -> Int {
+  sum_at(values, 0, list.length(values), 0)
+}
+
+sum_at(values: List(Int), i: Int, n: Int, acc: Int) -> Int {
+  match i == n {
+    True -> acc
+    False -> {
+      let assert Some(value) = list.at(values, i)
+      sum_at(values, i + 1, n, acc + value)
+    }
+  }
+}
+
+total(values: List(Int)) -> Int {
+  list.fold(values, 0, fn(acc: Int, value: Int) { acc + value })
+}
+
+// 4.3 Membership in a list is a walk; in a set it is a lookup.
+unique_wrong(values: List(Int)) -> List(Int) {
+  list.reverse(list.fold(values, [], fn(seen: List(Int), value: Int) {
+    match list.contains(seen, value) {
+      True -> seen
+      False -> [value, ..seen]
+    }
+  }))
+}
+
+unique(values: List(Int)) -> List(Int) {
+  let #(kept, _) = list.fold(values, #([], set.empty()), fn(state: #(List(Int), set.Set(Int)), value: Int) {
+    let #(kept, seen) = state
+    match seen.contains(value) {
+      True -> state
+      False -> #([value, ..kept], seen.insert(value))
+    }
+  })
+  list.reverse(kept)
+}

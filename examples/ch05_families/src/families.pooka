@@ -1,0 +1,90 @@
+//// Chapter 5: families, interfaces and enums.
+
+module families
+
+import pooka/list
+
+// 4.1 A wildcard arm keeps compiling when the family grows.
+class Shape {}
+class Circle(r: Float) is Shape
+class Rect(w: Float, h: Float) is Shape
+// Added later.
+class Triangle(base: Float, height: Float) is Shape
+
+area_wrong(shape: Shape) -> Float {
+  match shape {
+    Circle(r) -> 3.14159 * r * r
+    Rect(w, h) -> w * h
+    _ -> 0.0
+  }
+}
+
+area(shape: Shape) -> Float {
+  match shape {
+    Circle(r) -> 3.14159 * r * r
+    Rect(w, h) -> w * h
+    Triangle(b, h) -> b * h / 2.0
+  }
+}
+
+// 4.2 Strings as states: a typo is just another string.
+deliver_wrong(state: String) -> String {
+  match state {
+    "packed" -> "shipped"
+    "shipped" -> "delivered"
+    _ -> state
+  }
+}
+
+enum Parcel {
+  Packed,
+  Shipped,
+  Delivered
+}
+
+deliver(state: Parcel) -> Parcel {
+  match state {
+    Parcel.Packed -> Parcel.Shipped
+    Parcel.Shipped -> Parcel.Delivered
+    Parcel.Delivered -> Parcel.Delivered
+  }
+}
+
+// 4.3 Interfaces have no default bodies; shared behaviour goes in a function.
+interface Sensor {
+  name() -> String
+  celsius() -> Float
+}
+
+class Thermometer(label: String, reading: Float) with Sensor {
+  name() -> String { label }
+  celsius() -> Float { reading }
+}
+
+class Fahrenheit(label: String, reading: Float) with Sensor {
+  name() -> String { label }
+  celsius() -> Float { (reading - 32.0) * 5.0 / 9.0 }
+}
+
+// The shared part, written once against the interface.
+warmest(sensors: List(Sensor)) -> String {
+  let best = list.fold(sensors, None, fn(found: Option(Sensor), sensor: Sensor) {
+    match found {
+      Some(other) if other.celsius() >= sensor.celsius() -> found
+      _ -> Some(sensor)
+    }
+  })
+  match best {
+    Some(sensor) -> sensor.name()
+    None -> "none"
+  }
+}
+
+// 4.4 A list of different implementers. Pooka 0.3.3 types a list literal
+// by its first element, so each element is bound as the interface first
+// (pooka#60, fixed after 0.3.3).
+house() -> List(Sensor) {
+  let study: Sensor = Thermometer("study", 21.5)
+  let porch: Sensor = Fahrenheit("porch", 50.0)
+  [study, porch]
+}

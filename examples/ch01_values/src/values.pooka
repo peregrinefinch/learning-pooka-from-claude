@@ -1,0 +1,89 @@
+//// Chapter 1: values and types. Each "wrong" function compiles and passes
+//// the obvious test; its test shows where it goes wrong, beside the fix.
+
+module values
+
+import pooka/bit_array
+import pooka/float
+import pooka/int
+import pooka/string
+
+// 4.1 Bucketing with truncating division.
+// Wrong: int.divide truncates toward zero, so -1 ms lands in bucket 0 with
+// +1 ms, and every negative timestamp is off by one bucket.
+bucket_wrong(millis: Int, width: Int) -> Int {
+  let assert Ok(q) = int.divide(millis, width)
+  q
+}
+
+// Fixed: floor division, written out once.
+bucket(millis: Int, width: Int) -> Int {
+  let assert Ok(q) = int.divide(millis, width)
+  let assert Ok(r) = int.remainder(millis, width)
+  match r < 0 {
+    True -> q - 1
+    False -> q
+  }
+}
+
+// 4.2 Characters are not bytes.
+// Wrong: a Content-Length from the string's length.
+content_length_wrong(text: String) -> Int {
+  string.length(text)
+}
+
+// Fixed: the length on the wire is the number of bytes.
+content_length(text: String) -> Int {
+  string.byte_size(text)
+}
+
+// 4.3 Float equality.
+// Wrong: totals compared with ==.
+balanced_wrong(parts: List(Float), total: Float) -> Bool {
+  sum(parts, 0.0) == total
+}
+
+// Fixed: compare within a tolerance (or count cents as Int).
+balanced(parts: List(Float), total: Float) -> Bool {
+  float.abs(sum(parts, 0.0) - total) < 0.000001
+}
+
+sum(values: List(Float), acc: Float) -> Float {
+  match values {
+    [] -> acc
+    [x, ..rest] -> sum(rest, acc + x)
+  }
+}
+
+// 4.4 Integers have no limit, so nothing overflows to warn you.
+// Wrong: a size read from input, trusted.
+allocate_wrong(declared: String) -> Result(Int, String) {
+  match int.parse(declared) {
+    Ok(n) -> Ok(n)
+    Error(_) -> Error("not a number")
+  }
+}
+
+// Fixed: bound it where it enters.
+allocate(declared: String, limit: Int) -> Result(Int, String) {
+  match int.parse(declared) {
+    Ok(n) if n >= 0 && n <= limit -> Ok(n)
+    Ok(_) -> Error("out of range")
+    Error(_) -> Error("not a number")
+  }
+}
+
+// 4.5 A String is UTF-8; bytes from outside are not a String until checked.
+// Wrong: treating an invalid byte sequence as text by force.
+describe_wrong(bytes: BitArray) -> String {
+  let assert Ok(text) = bit_array.to_string(bytes)
+  text
+}
+
+// Fixed: decide what invalid input means.
+describe(bytes: BitArray) -> Result(String, String) {
+  match bit_array.to_string(bytes) {
+    Ok(text) -> Ok(text)
+    Error(_) -> Error("not UTF-8")
+  }
+}

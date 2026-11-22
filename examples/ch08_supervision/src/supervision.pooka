@@ -1,0 +1,47 @@
+//// Chapter 8: supervision.
+
+module supervision
+
+import pooka/otp
+import pooka/otp/supervisor.{Strategy}
+
+actor Counter {
+  var count: Int = 0
+
+  be add(amount: Int) {
+    count += amount
+  }
+
+  value() -> Int {
+    count
+  }
+
+  be crash() {
+    panic as "the counter broke"
+  }
+}
+
+class Pair(tree: supervisor.Supervisor, owls: otp.Key(Counter), foxes: otp.Key(Counter))
+
+// Two independent counters under one supervisor.
+start_pair(strategy: Strategy, label: String) -> Pair {
+  let owls: otp.Key(Counter) = otp.key(label + "-owls")
+  let foxes: otp.Key(Counter) = otp.key(label + "-foxes")
+  let assert Ok(tree) = supervisor.start(supervisor.spec(strategy, [
+    supervisor.actor_child("owls", owls, fn() { Counter() }),
+    supervisor.actor_child("foxes", foxes, fn() { Counter() })
+  ]))
+  Pair(tree, owls, foxes)
+}
+
+current(key: otp.Key(Counter)) -> Counter {
+  let assert Some(counter) = otp.get(key)
+  counter
+}
+
+// A worker that does its job and ends normally.
+one_job(restart: supervisor.Restart, runs: otp.Subject(Nil)) -> supervisor.Child {
+  supervisor.worker("job", fn() {
+    Ok(otp.spawn_link(fn() { otp.send(runs, Nil) }))
+  }).with_restart(restart)
+}
