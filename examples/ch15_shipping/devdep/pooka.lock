@@ -2,10 +2,10 @@
 version = 1
 
 [requirements]
-pooka_stdlib = ">= 0.4.0 and < 1.0.0"
+pooka_stdlib = ">= 0.4.1 and < 1.0.0"
 
 [dev-requirements]
-poke = ">= 1.0.0 and < 2.0.0"
+poke = ">= 1.1.0 and < 2.0.0"
 
 [[packages]]
 name = "poke"

@@ -2,11 +2,11 @@
 version = 1
 
 [requirements]
-pooka_otp = ">= 1.1.0 and < 2.0.0"
-pooka_stdlib = ">= 0.4.0 and < 1.0.0"
+pooka_otp = ">= 1.2.0 and < 2.0.0"
+pooka_stdlib = ">= 0.4.1 and < 1.0.0"
 
 [dev-requirements]
-poke = ">= 1.0.0 and < 2.0.0"
+poke = ">= 1.1.0 and < 2.0.0"
 
 [[packages]]
 name = "poke"
@@ -17,8 +17,8 @@ requirements = { pooka_stdlib = ">= 0.4.1 and < 1.0.0" }
 
 [[packages]]
 name = "pooka_otp"
-version = "1.1.0"
-checksum = "5a15d5f9c79c65eee39ecf71895b07e951dacdd80430757d39800bc01319ed50"
+version = "1.2.0"
+checksum = "4b8793e7f8160d8b13fa737339816e15e7c0fbcc666d664ecfcea968b24760b0"
 dependencies = ["pooka_stdlib"]
 requirements = { pooka_stdlib = ">= 0.3.0 and < 1.0.0" }
 
